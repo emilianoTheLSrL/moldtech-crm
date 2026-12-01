@@ -760,7 +760,7 @@ button.kpi:active,.card:active,.row:active,.btn:not(:disabled):active,.tab:activ
   </form>
 </div>
 
-<div class="login" id="login">
+<div class="login" id="login" hidden>
   <form class="lbox" id="lForm" novalidate>
     <div class="brand" style="font-size:20px"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5 55.4 18.5v27L32 59 8.6 45.5v-27Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="M21 43V22l11 13 11-13v21" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="49.5" cy="14.5" r="3.4" fill="#2fa39b"/><circle cx="14.5" cy="49.5" r="3.4" fill="#2fa39b"/></svg><span>MoldTech <small>CRM</small></span></div>
     <h1 id="lTitle">Inicia sesión</h1>
@@ -847,14 +847,17 @@ button.kpi:active,.card:active,.row:active,.btn:not(:disabled):active,.tab:activ
   const chipCons = c => c === 'Sí' ? '<span class="chip ok">Acepta mensajes</span>' : c === 'No' ? '<span class="chip warn">No acepta promociones</span>' : '';
 
   /* ---------- carga ---------- */
-  async function cargar(){
-    try{
-      const d = await gs('init');
+  function aplicar(d){
       data = (d.registros || []).map(r => { if (r && r.proximo && /^\d{4}-\d{2}-\d{2}T/.test(String(r.proximo))) r.proximo = String(r.proximo).slice(0,10); if (r && r.reunion != null && typeof r.reunion !== 'string') r.reunion = String(r.reunion); return r; }); usuario = d.nombre; equipo = d.equipo || []; remitentes = d.remitentes || []; firmas = d.firmas || []; $('#dPdfWrap').hidden = !d.presentacion; miClave = d.usuario || ''; $('#cfgMail').value = d.correoInterno || '';
       $('#avatar').textContent = (d.nombre||'?').slice(0,1).toUpperCase(); $('#login').hidden = true; if(!cargar.ya){ cargar.ya=true; document.body.classList.add('entrada'); setTimeout(()=>document.body.classList.remove('entrada'), 1200); }
       $('#sync').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'});
       render();
       if (abierto) { const r = data.find(x=>x.id===abierto.id); if (r && document.activeElement && !$('#drawer').contains(document.activeElement)) llenarFicha(r); }
+  }
+  async function cargar(){
+    try{
+      const d = await gs('init');
+      aplicar(d); try { localStorage.setItem('mt_cache', JSON.stringify(d)); } catch(e) {}
     }catch(e){ $('#sync').textContent = 'Sin conexión'; if(!data.length) $('#listaHoy').innerHTML = '<p class="empty">No se pudo cargar. Revisa tu conexión y recarga la página.</p>'; }
   }
   setInterval(()=>{ if(token && !document.hidden && $('#modal').hidden) cargar(); }, 60000);
@@ -1330,7 +1333,7 @@ button.kpi:active,.card:active,.row:active,.btn:not(:disabled):active,.tab:activ
 
   /* ---------- sesión ---------- */
   let pendiente = null;
-  function mostrarLogin(){ token=null; store.set('mt_token',null); $('#login').hidden=false; $('#lStep1').hidden=false; $('#lStep2').hidden=true; $('#lTitle').textContent='Inicia sesión'; $('#lBtn').textContent='Entrar'; $('#lPass').value=''; setTimeout(()=>$('#lUser').focus(),50); }
+  function mostrarLogin(){ token=null; store.set('mt_token',null); store.set('mt_cache',null); $('#login').hidden=false; $('#lStep1').hidden=false; $('#lStep2').hidden=true; $('#lTitle').textContent='Inicia sesión'; $('#lBtn').textContent='Entrar'; $('#lPass').value=''; setTimeout(()=>$('#lUser').focus(),50); }
   $('#lForm').addEventListener('submit', async e => {
     e.preventDefault(); const m=$('#lMsg'); m.textContent=''; const b=$('#lBtn'); b.disabled=true;
     try{
@@ -1354,7 +1357,11 @@ button.kpi:active,.card:active,.row:active,.btn:not(:disabled):active,.tab:activ
   $('#aPassSave').addEventListener('click', async () => { try{ await gs('cambiarPassword', $('#aOld').value, $('#aNew').value); toast('Contraseña cambiada'); cerrarAcct(); }catch(e){ toast(String(e&&e.message||e).replace(/^Error:\s*/,'')); } });
   $('#aLogout').addEventListener('click', async () => { try{ await raw('salir', token); }catch(e){} cerrarAcct(); data=[]; render(); mostrarLogin(); });
 
-  if (token) cargar(); else mostrarLogin();
+  if (token) {
+    let c = null; try { c = JSON.parse(localStorage.getItem('mt_cache') || 'null'); } catch(e) {}
+    if (c && c.registros) { try { aplicar(c); $('#sync').textContent = 'Actualizando…'; } catch(e) {} }
+    cargar();
+  } else mostrarLogin();
 })();
 </script>
 </body>
